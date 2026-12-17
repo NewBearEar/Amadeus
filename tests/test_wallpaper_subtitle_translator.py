@@ -86,6 +86,8 @@ async def test_cold_subtitles_leave_audio_runnable_and_share_one_concurrent_clie
                 assert request["max_completion_tokens"] == 80
                 assert request["reasoning_effort"] == "low"
             else:
+                assert "reasoning_effort" not in request
+                assert request["temperature"] == 0.1
                 assert request["max_tokens"] == 80
                 assert request["extra_body"] == {"thinking":{"type":"disabled"}}
     finally:
@@ -181,3 +183,23 @@ async def test_pending_request_keeps_its_language_snapshot(monkeypatch):
     monkeypatch.setattr(translator.presentation_runtime, "_subtitle_translation_language", "zh-CN")
     release.set()
     assert await task == "Ready."
+
+
+@pytest.mark.parametrize("effort", ["low", "none", "omit", "minimal", "medium", "high", "xhigh"])
+async def test_subtitle_reasoning_effort_is_independent_of_chat(monkeypatch, effort):
+    monkeypatch.setenv("AMADEUS_SUBTITLE_TRANSLATE_PROVIDER", "openai")
+    monkeypatch.setattr(translator.settings, "OPENAI_REASONING_EFFORT", "high")
+    monkeypatch.setattr(translator.settings, "AMADEUS_SUBTITLE_TRANSLATE_REASONING_EFFORT", effort)
+    request = {}
+
+    def create(**kwargs):
+        request.update(kwargs)
+        return SimpleNamespace(choices=[SimpleNamespace(message=SimpleNamespace(content="准备好了。"))])
+
+    client = SimpleNamespace(chat=SimpleNamespace(completions=SimpleNamespace(create=create)))
+    monkeypatch.setattr(translator, "_get_openai_client", lambda *_: client)
+    assert await translator.translate_presentation_subtitle("準備できたわ。") == "准备好了。"
+    if effort == "omit":
+        assert "reasoning_effort" not in request
+    else:
+        assert request["reasoning_effort"] == effort

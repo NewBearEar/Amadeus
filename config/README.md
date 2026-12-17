@@ -490,6 +490,14 @@ pure-local compatibility profiles with type-specific fields. The `hybrid*`
 providers use the dedicated OpenAI-compatible `HYBRID_LOCAL_LLM_URL` and
 `HYBRID_LOCAL_LLM_MODEL`; they never branch on `LOCAL_LLM_TYPE`.
 
+Wallpaper and Chat subtitle translation uses a separate
+`AMADEUS_SUBTITLE_TRANSLATE_REASONING_EFFORT` setting for OpenAI-compatible
+requests. The default is `low`. Set it to `omit` to leave the field out, or
+`none` to send `reasoning_effort="none"`. Other choices are `minimal`, `medium`,
+`high` and `xhigh`. Higher levels may exceed the default 8-second or 220-token
+budget. Restart the backend after changing this setting. DeepSeek and Gemini
+are unaffected.
+
 The shared OpenAI chat client uses `OPENAI_REASONING_EFFORT` (default `low`)
 for chat, planning and structured control, including a planner model override.
 Choose `omit` to leave the parameter out. Explicit role request profiles keep

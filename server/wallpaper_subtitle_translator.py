@@ -203,7 +203,9 @@ async def _translate_openai_compatible(text: str, config: SubtitleTranslatorConf
     }
     if config.provider == "openai":
         kwargs["max_completion_tokens"] = config.max_tokens
-        kwargs["reasoning_effort"] = "low"
+        effort = settings.AMADEUS_SUBTITLE_TRANSLATE_REASONING_EFFORT
+        if effort != "omit":
+            kwargs["reasoning_effort"] = effort
     else:
         kwargs["temperature"] = 0.1
         kwargs["max_tokens"] = config.max_tokens
