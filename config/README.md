@@ -320,6 +320,12 @@ behaves as follows:
 | VN subtitle translation (VN TTS bridge) | `VN_SUBTITLE_TRANSLATE_PROVIDER` | Does not read Main Chat; empty means DeepSeek. Without a DeepSeek key the line is marked failed and shows no Chinese subtitle. |
 | Wallpaper and Chat subtitle translator | `AMADEUS_SUBTITLE_TRANSLATE_PROVIDER` (`.env` only) | Does not read Main Chat; `auto` (default) tries DeepSeek, Gemini, then OpenAI-compatible, in that order, among those with a key set. With no key the translation is empty and no subtitle appears. |
 
+In `auto`, a failed request or unusable translation can send the same line to
+the next configured provider. `AMADEUS_SUBTITLE_TRANSLATE_MODEL` and
+`AMADEUS_SUBTITLE_TRANSLATE_BASE_URL` apply only to the first provider.
+Later attempts use each provider’s own model and endpoint. Select a specific
+provider to keep subtitle requests on one service.
+
 Recommended setup: enter `DEEPSEEK_API_KEY`, then set **Provider override** to
 **DeepSeek** for Work observer, AUIP narration, AUIP action decision and Browser
 branch planner, and keep **Model connection** on **DeepSeek** for VN companion,

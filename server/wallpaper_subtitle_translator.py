@@ -50,7 +50,8 @@ def _system_prompt(config: SubtitleTranslatorConfig) -> str:
 
 
 def get_translation_runtime_info() -> dict[str, str | float | int]:
-    config = _resolve_config()
+    base = _resolve_config()
+    config = _config_for_provider(base, _provider_order(base.provider)[0], primary=True)
     return {
         "provider": config.provider,
         "model": config.model,
@@ -73,7 +74,7 @@ async def translate_presentation_subtitle(japanese_text: str, *, target_language
 
     for provider in providers:
         try:
-            attempt = _config_for_provider(config, provider)
+            attempt = _config_for_provider(config, provider, primary=provider == providers[0])
             result = await _translate_with_config(text, attempt)
             result = _clean_translation(result)
             if _looks_like_valid_translation(result, config.target_language):
@@ -124,25 +125,20 @@ def _resolve_config(*, target_language: str | None = None) -> SubtitleTranslator
 
     timeout_s = _env_float("AMADEUS_SUBTITLE_TRANSLATE_TIMEOUT", 8.0)
     max_tokens = _env_int("AMADEUS_SUBTITLE_TRANSLATE_MAX_TOKENS", 220)
-    return _config_for_provider(
-        SubtitleTranslatorConfig(
-            provider=provider,
-            model="",
-            base_url="",
-            timeout_s=max(3.0, timeout_s),
-            max_tokens=max(80, max_tokens),
-            target_language=target_language or presentation_runtime.get_subtitle_translation_language(),
-        ),
-        provider,
+    return SubtitleTranslatorConfig(
+        provider=provider,
+        model="",
+        base_url="",
+        timeout_s=max(3.0, timeout_s),
+        max_tokens=max(80, max_tokens),
+        target_language=target_language or presentation_runtime.get_subtitle_translation_language(),
     )
 
 
-def _config_for_provider(base: SubtitleTranslatorConfig, provider: str) -> SubtitleTranslatorConfig:
-    if provider == "auto":
-        provider = _provider_order("auto")[0]
-
-    model_override = os.environ.get("AMADEUS_SUBTITLE_TRANSLATE_MODEL", "").strip()
-    base_url_override = os.environ.get("AMADEUS_SUBTITLE_TRANSLATE_BASE_URL", "").strip()
+def _config_for_provider(base: SubtitleTranslatorConfig, provider: str, *, primary: bool) -> SubtitleTranslatorConfig:
+    # A fallback must not send its API key to the primary provider's override URL.
+    model_override = os.environ.get("AMADEUS_SUBTITLE_TRANSLATE_MODEL", "").strip() if primary else ""
+    base_url_override = os.environ.get("AMADEUS_SUBTITLE_TRANSLATE_BASE_URL", "").strip() if primary else ""
 
     if provider == "openai":
         model = model_override or getattr(settings, "OPENAI_MODEL_NAME", "gpt-5.4-mini")

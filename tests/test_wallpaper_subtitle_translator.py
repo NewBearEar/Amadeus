@@ -154,6 +154,65 @@ async def test_selected_language_reaches_each_provider_and_accepts_its_output(
     assert translator.get_translation_runtime_info()["target_language"] == language
 
 
+@pytest.mark.parametrize("first,second,expected", [
+    (None, "准备好了。", ["deepseek", "gemini"]),
+    ("", "准备好了。", ["deepseek", "gemini"]),
+    ("OK.", "", ["deepseek", "gemini", "openai"]),
+])
+async def test_auto_stops_at_first_usable_translation(monkeypatch, first, second, expected):
+    monkeypatch.setenv("AMADEUS_SUBTITLE_TRANSLATE_PROVIDER", "auto")
+    attempts = []
+
+    async def translate(_text, attempt):
+        attempts.append(attempt.provider)
+        if attempt.provider == "deepseek":
+            if first is None:
+                raise RuntimeError("synthetic failure")
+            return first
+        return second if attempt.provider == "gemini" else "翻译：准备好了。"
+
+    monkeypatch.setattr(translator, "_translate_with_config", translate)
+    assert await translator.translate_wallpaper_subtitle("準備できたわ。") == "准备好了。"
+    assert attempts == expected
+
+
+async def test_auto_skips_missing_keys_and_keeps_overrides_on_primary(monkeypatch):
+    monkeypatch.setenv("AMADEUS_SUBTITLE_TRANSLATE_PROVIDER", "auto")
+    monkeypatch.setenv("AMADEUS_SUBTITLE_TRANSLATE_MODEL", "primary-model")
+    monkeypatch.setenv("AMADEUS_SUBTITLE_TRANSLATE_BASE_URL", "https://primary.invalid")
+    monkeypatch.setattr(translator.settings, "DEEPSEEK_API_KEY", "")
+    monkeypatch.setattr(translator.settings, "OPENAI_MODEL_NAME", "backup-model")
+    monkeypatch.setattr(translator.settings, "OPENAI_BASE_URL", "https://backup.invalid")
+    attempts = []
+
+    async def translate(_text, attempt):
+        attempts.append((attempt.provider, attempt.model, attempt.base_url))
+        return ""
+
+    monkeypatch.setattr(translator, "_translate_with_config", translate)
+    info = translator.get_translation_runtime_info()
+    assert await translator.translate_presentation_subtitle("準備できたわ。") == ""
+    assert attempts == [
+        ("gemini", "primary-model", "https://primary.invalid"),
+        ("openai", "backup-model", "https://backup.invalid"),
+    ]
+    assert (info["provider"], info["model"], info["base_url"]) == attempts[0]
+
+
+@pytest.mark.parametrize("provider", ["deepseek", "gemini", "openai"])
+async def test_explicit_provider_failure_does_not_fall_back(monkeypatch, provider):
+    monkeypatch.setenv("AMADEUS_SUBTITLE_TRANSLATE_PROVIDER", provider)
+    attempts = []
+
+    async def translate(_text, attempt):
+        attempts.append(attempt.provider)
+        raise RuntimeError("synthetic failure")
+
+    monkeypatch.setattr(translator, "_translate_with_config", translate)
+    assert await translator.translate_presentation_subtitle("準備できたわ。") == ""
+    assert attempts == [provider]
+
+
 @pytest.mark.parametrize("language,valid,invalid", [
     ("zh-CN", "嗯。", "OK."),
     ("en-US", "OK.", "準備できたわ。"),
